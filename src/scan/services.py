@@ -23,54 +23,74 @@ def generate_embeddings(image: np.ndarray):
         print(f'Error generating embeddings: {e}')
         return None
 
+class FaceScanner:
 
-def detect_faces():
-    is_scanning = false
-    scan_complete = false
-    first_sight = None
+    def __init__(self):
+        self.cap = cv2.VideoCapture(0)
+        self.mode = 'attendance'
+        self.cooldown = 3
+        self.is_scanning = False
+        self.scan_complete = False
+        self.first_sight = None
 
-    cap = cv2.VideoCapture(0)
 
-    classifier_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-    face_cascade = cv2.CascadeClassifier(classifier_path)
+    def set_mode(self, mode):
+        self.mode = mode
 
-    try:
+    @staticmethod
+    def register_face(self):
 
-        while True:
+        classifier_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        face_cascade = cv2.CascadeClassifier(classifier_path)
 
-            ret, frame = cap.read()
+        num_scan = 0
 
-            if not ret: break
+        try:
 
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+            while num_scan <= 5:
 
-            faces = face_cascade.detectMultiScale(
-                gray,
-                scaleFactor=1.1,
-                minNeighbors=5,
-                minSize=(30, 30),
-            )
+                ret, frame = self.cap.read()
 
-            if len(faces) > 0:
+                if not ret: break
 
-                (x, y, w, h) = sorted(faces, key=lambda x: x[2] * x[3], reverse=True)[0]
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                faces = face_cascade.detectMultiScale(gray, 1.3, 5)
 
-                if not is_scanning and not scan_complete:
-                    first_sight = time.time()
-                    is_scanning = True
+                if len(faces) > 0:
+                    (x,y,w,h) = sorted(faces, key=lambda f: f[2] * f[3], reverse=True)[0]
 
-            color = (0, 255, 0) if scan_complete else (0, 0, 255)
-            cv2.rectangle(frame, (x, y), (x + w, y + h), color, 1)
+                    if not self.is_scanning and not self.scan_complete:
+                        self.is_scanning = True
+                        self.first_sight = time.time()
 
-            if is_scanning and not scan_complete:
-                elapsed = time.time() - first_sight
+                    color = (0, 255, 0) if self.scan_complete else (0, 0, 255)
+                    cv2.rectangle(frame, (x, y), (x + w, y + h), color, 1)
 
-                if elapsed > 4:
-                    face_crop = frame[y:y + h, x:x + w]
-                    embeddings = generate_embeddings(face_crop)
+                    if self.is_scanning and not self.scan_complete:
+                        elapsed = time.time() - self.first_sight
 
-                    scan_complete = True
-                    is_scanning = False
+                        if elapsed > self.cooldown:
 
-    except KeyboardInterrupt:
-        pass
+                            face_crop = gray[y:y + h, x:x + w]
+                            embeddings = generate_embeddings(face_crop)
+
+                            self.scan_complete = True
+                            self.is_scanning = False
+
+                            print("Embedding Done")
+
+                else:
+
+                    self.is_scanning = False
+                    self.scan_complete = False
+                    self.first_sight = None
+
+                cv2.imshow('frame', frame)
+
+                if cv2.waitKey(1) & 0xFF == ord('q'): break
+
+        except KeyboardInterrupt
+            pass
+
+        self.cap.release()
+        cv2.destroyAllWindows()
